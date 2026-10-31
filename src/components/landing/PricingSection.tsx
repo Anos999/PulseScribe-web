@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import type { PricingTier, PricingFeature } from '@/types';
 
 const PLUS_LINK = process.env.NEXT_PUBLIC_STRIPE_PLUS_LINK ?? '/auth';

@@ -1,6 +1,4 @@
-import type { NextConfig } from 'next';
-
-const nextConfig: NextConfig = {
+const nextConfig = {
   // Enable React strict mode for catching subtle bugs
   reactStrictMode: true,
 
