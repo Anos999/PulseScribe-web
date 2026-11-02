@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import { createBrowserClient } from '@/lib/supabase';
 import type { Session } from '@supabase/supabase-js';
 
@@ -343,14 +344,14 @@ function AuthShell({ children }: { children: React.ReactNode }) {
       <div className="relative z-10 w-full max-w-md">
         {/* Logo */}
         <div className="mb-8 flex justify-center">
-          <a href="/" className="flex items-center gap-2.5">
+          <Link href="/" className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 to-indigo-500 shadow-glow-indigo">
               <span className="text-[16px] font-black text-white">P</span>
             </div>
             <span className="text-[18px] font-black tracking-tight text-white">
               Pulse<span className="gradient-text">Scribe</span>
             </span>
-          </a>
+          </Link>
         </div>
 
         {/* Card */}
