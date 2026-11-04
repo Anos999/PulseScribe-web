@@ -2,6 +2,9 @@
   "name": "pulsescribe-web",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "20.x || >=22"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -30,6 +33,7 @@
     "typescript": "^5.4.5"
   },
   "overrides": {
-    "postcss": "$postcss"
+    "postcss": "$postcss",
+    "minimatch": "^11.0.4"
   }
 }
