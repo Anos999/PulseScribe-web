@@ -2,30 +2,14 @@
 
 import { useState, useEffect } from 'react';
 import type { OperatingSystem } from '@/types';
-
-const GITHUB_OWNER = process.env.NEXT_PUBLIC_GITHUB_OWNER ?? 'pulsescribe';
-const GITHUB_REPO = process.env.NEXT_PUBLIC_GITHUB_REPO ?? 'pulsescribe';
-const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? '0.1.0';
+import { getLatestDownloadUrl, RELEASES_LATEST_URL } from '@/lib/githubReleases';
 
 /**
  * Derives the GitHub Release download URL for the user's operating system.
- * Filenames mirror the artifact-name fields in .github/workflows/release.yml:
- *   Windows: PulseScribe-{version}-portable-win-x64.exe
- *   macOS x64: PulseScribe-{version}-mac-x64.dmg
- *   macOS arm64: PulseScribe-{version}-mac-arm64.dmg
+ * Filenames mirror the stable public asset names in the release workflow.
  */
 function buildDownloadUrl(os: OperatingSystem, arch: 'x64' | 'arm64' = 'x64'): string {
-  const base = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/download/v${APP_VERSION}`;
-
-  switch (os) {
-    case 'windows':
-      return `${base}/PulseScribe-${APP_VERSION}-portable-win-x64.exe`;
-    case 'mac':
-      return `${base}/PulseScribe-${APP_VERSION}-mac-${arch}.dmg`;
-    default:
-      // Linux or unknown → point to the releases page so the user can pick
-      return `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/tag/v${APP_VERSION}`;
-  }
+  return getLatestDownloadUrl(os, arch);
 }
 
 function detectOS(): OperatingSystem {
@@ -70,7 +54,7 @@ export function useOSDetection(): OSDetectionResult {
   const [result, setResult] = useState<OSDetectionResult>({
     os: 'unknown',
     arch: 'x64',
-    downloadUrl: `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`,
+    downloadUrl: RELEASES_LATEST_URL,
     downloadLabel: 'Download PulseScribe',
     buttonIcon: 'download',
     isDetected: false,

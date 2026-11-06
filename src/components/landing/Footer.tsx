@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { RELEASES_LATEST_URL, RELEASES_REPOSITORY_URL } from '@/lib/githubReleases';
 
 export function Footer() {
   const year = new Date().getFullYear();
@@ -31,7 +32,7 @@ export function Footer() {
                 </svg>
               </a>
               <a
-                href="https://github.com/pulsescribe/pulsescribe"
+                href={RELEASES_REPOSITORY_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="GitHub"
@@ -99,12 +100,12 @@ export function Footer() {
             <ul className="space-y-2.5">
               {[
                 {
-                  href: `https://github.com/pulsescribe/pulsescribe/releases/latest`,
+                  href: RELEASES_LATEST_URL,
                   label: 'All Releases',
                 },
                 {
-                  href: 'https://github.com/pulsescribe/pulsescribe',
-                  label: 'Source Code',
+                  href: RELEASES_REPOSITORY_URL,
+                  label: 'Release Repository',
                 },
                 { href: '/auth', label: 'Sign In / Register' },
               ].map(({ href, label }) => (

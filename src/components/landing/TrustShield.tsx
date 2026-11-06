@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { TrustAccordionItem } from '@/types';
+import { RELEASES_LATEST_URL } from '@/lib/githubReleases';
 
 const TRUST_ITEMS: TrustAccordionItem[] = [
   {
@@ -10,14 +11,14 @@ const TRUST_ITEMS: TrustAccordionItem[] = [
     title: 'Windows SmartScreen Warning',
     icon: '🪟',
     steps: [
-      'Double-click the downloaded `PulseScribe-x.x.x-portable-win-x64.exe` file.',
+      'Double-click the downloaded `PulseScribe-portable-win-x64.exe` file.',
       'A blue "Windows protected your PC" dialog appears — this is expected.',
       'Click "More info" (the small text link below the warning message).',
       'A "Run anyway" button appears at the bottom right — click it.',
       'PulseScribe launches. Windows will remember this choice for future launches.',
     ],
     reassurance:
-      'SmartScreen warns on any application that does not yet have a large enough install base to build a "reputation score" with Microsoft, regardless of whether the software is safe. PulseScribe is open-source — every line of code is publicly auditable on GitHub. We are in the process of obtaining an EV code-signing certificate which will eliminate this warning entirely in a future release.',
+      'SmartScreen may warn about applications that do not yet have a large install base, regardless of whether the software is safe. PulseScribe release notes and installers are published on our public GitHub releases page. We are in the process of obtaining an EV code-signing certificate which will eliminate this warning entirely in a future release.',
   },
   {
     id: 'macos-gatekeeper',
@@ -25,7 +26,7 @@ const TRUST_ITEMS: TrustAccordionItem[] = [
     title: 'macOS Gatekeeper Warning',
     icon: '🍎',
     steps: [
-      'Open the downloaded `PulseScribe-x.x.x-mac-arm64.dmg` (or x64) file.',
+      'Open the downloaded `PulseScribe-mac-arm64.dmg` (or x64) file.',
       'Drag PulseScribe to your Applications folder as shown in the installer.',
       'The first time you open PulseScribe, macOS shows: "Cannot be opened because the developer cannot be verified."',
       'Do NOT click "Move to Trash". Instead, click "Cancel" to close this dialog.',
@@ -154,24 +155,24 @@ export function TrustShield() {
           })}
         </div>
 
-        {/* Source code callout */}
+        {/* Public releases callout */}
         <div className="mt-8 flex items-center justify-between gap-4 rounded-xl border border-white/[0.06] bg-elevated px-5 py-4">
           <div>
             <p className="mb-0.5 text-[13px] font-semibold text-white/85">
-              100% open-source. Audit every line.
+              Public releases and installers
             </p>
             <p className="text-[12px] text-white/40">
-              PulseScribe is MIT-licensed. Every commit is public and reproducible builds are published.
+              Find current Windows and macOS downloads with version-specific release notes.
             </p>
           </div>
           <a
-            href="https://github.com/pulsescribe/pulsescribe"
+            href={RELEASES_LATEST_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="shrink-0 inline-flex items-center gap-2 rounded-lg border border-white/[0.1] bg-white/[0.05] px-4 py-2 text-[12px] font-semibold text-white/70 transition hover:bg-white/[0.09] hover:text-white"
           >
             <GitHubIcon />
-            View Source
+            View Releases
           </a>
         </div>
       </div>
