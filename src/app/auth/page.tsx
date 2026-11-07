@@ -335,7 +335,7 @@ export default function AuthPage() {
 /* ── Shared layout shell ────────────────────────────────────────────────────── */
 function AuthShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-[#0B0F19] px-4 py-16">
+    <div className="relative flex min-h-screen items-center justify-center bg-base px-4 py-16">
       {/* Background glow */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute left-1/2 top-0 h-[500px] w-[500px] -translate-x-1/2 -translate-y-1/4 rounded-full bg-indigo-500/[0.10] blur-[100px]" />

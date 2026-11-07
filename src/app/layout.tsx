@@ -58,7 +58,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0B0F19',
+  themeColor: '#F7F4EC',
   width: 'device-width',
   initialScale: 1,
 };
@@ -70,7 +70,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className="scroll-smooth">
-      <body className="noise-overlay bg-[#0B0F19] text-white antialiased">
+      <body className="noise-overlay bg-base text-white antialiased">
         {children}
       </body>
     </html>

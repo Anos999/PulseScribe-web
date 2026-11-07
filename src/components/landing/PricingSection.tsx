@@ -171,6 +171,19 @@ function PricingCard({ tier }: { tier: PricingTier }) {
       {/* CTA */}
       <a
         href={tier.ctaHref}
+        onClick={(event) => {
+          if (tier.price === 0) return;
+
+          const clientReferenceId = new URLSearchParams(window.location.search).get(
+            'client_reference_id'
+          );
+          if (!clientReferenceId) return;
+
+          event.preventDefault();
+          const checkoutUrl = new URL(tier.ctaHref, window.location.origin);
+          checkoutUrl.searchParams.set('client_reference_id', clientReferenceId);
+          window.location.assign(checkoutUrl.toString());
+        }}
         className={`mb-7 block w-full rounded-xl py-3 text-center text-[14px] font-semibold transition-all duration-200 ${
           isHighlighted
             ? 'bg-gradient-to-r from-cyan-400 to-indigo-500 text-white shadow-glow-indigo hover:opacity-90 hover:shadow-glow-cyan'

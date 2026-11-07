@@ -26,7 +26,7 @@ export function Navbar() {
     <header
       className={`fixed inset-x-0 top-0 z-50 transition-all duration-300 ${
         scrolled
-          ? 'border-b border-white/[0.06] bg-[#0B0F19]/90 backdrop-blur-xl'
+          ? 'border-b border-white/[0.06] bg-base/95 backdrop-blur-xl'
           : 'bg-transparent'
       }`}
     >
@@ -81,16 +81,16 @@ export function Navbar() {
           aria-expanded={mobileOpen}
         >
           <span className="relative flex h-4 w-5 flex-col justify-between">
-            <span className={`block h-px w-full bg-white/70 transition-all ${mobileOpen ? 'translate-y-[7px] rotate-45' : ''}`} />
-            <span className={`block h-px bg-white/70 transition-all ${mobileOpen ? 'opacity-0' : 'w-3/4'}`} />
-            <span className={`block h-px w-full bg-white/70 transition-all ${mobileOpen ? '-translate-y-[9px] -rotate-45' : ''}`} />
+            <span className={`block h-px w-full bg-neutral-900 transition-all ${mobileOpen ? 'translate-y-[7px] rotate-45' : ''}`} />
+            <span className={`block h-px bg-neutral-900 transition-all ${mobileOpen ? 'opacity-0' : 'w-3/4'}`} />
+            <span className={`block h-px w-full bg-neutral-900 transition-all ${mobileOpen ? '-translate-y-[9px] -rotate-45' : ''}`} />
           </span>
         </button>
       </nav>
 
       {/* Mobile menu */}
       {mobileOpen && (
-        <div className="border-t border-white/[0.06] bg-[#0B0F19]/95 px-6 py-4 backdrop-blur-xl md:hidden">
+        <div className="border-t border-white/[0.06] bg-base/95 px-6 py-4 backdrop-blur-xl md:hidden">
           <ul className="mb-4 space-y-3">
             {navLinks.map(({ href, label }) => (
               <li key={href}>

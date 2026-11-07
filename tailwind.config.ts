@@ -10,54 +10,75 @@ const config: Config = {
       },
       colors: {
         // ── Background layers ──────────────────────────────────────────
-        base: '#0B0F19',        // deepest bg — as specified
-        surface: '#0F1628',     // card bg
-        elevated: '#141B2E',    // elevated panels
-        border: 'rgba(255,255,255,0.07)',
+        base: '#F7F4EC',
+        surface: '#FFFDF7',
+        elevated: '#F1EEE5',
+        border: '#26231E',
 
         // ── Accent scale ───────────────────────────────────────────────
         cyan: {
-          DEFAULT: '#22D3EE',
-          dim: 'rgba(34,211,238,0.15)',
-          glow: 'rgba(34,211,238,0.35)',
+          DEFAULT: '#087E8B',
+          200: '#126570',
+          300: '#126570',
+          400: '#087E8B',
+          500: '#006773',
+          600: '#00515B',
+          dim: 'rgba(8,126,139,0.12)',
+          glow: 'rgba(8,126,139,0.2)',
         },
         indigo: {
-          DEFAULT: '#6366F1',
-          dim: 'rgba(99,102,241,0.15)',
-          glow: 'rgba(99,102,241,0.35)',
+          DEFAULT: '#4438CA',
+          300: '#5145C5',
+          400: '#4438CA',
+          500: '#3B30B1',
+          600: '#30269E',
+          dim: 'rgba(68,56,202,0.12)',
+          glow: 'rgba(68,56,202,0.2)',
         },
         violet: {
-          DEFAULT: '#8B5CF6',
-          dim: 'rgba(139,92,246,0.15)',
+          DEFAULT: '#6941C6',
+          dim: 'rgba(105,65,198,0.12)',
         },
 
         // ── Semantic ───────────────────────────────────────────────────
-        success: '#22C55E',
-        warning: '#F59E0B',
-        danger: '#EF4444',
+        success: '#187345',
+        warning: '#9A5B00',
+        danger: '#C62828',
 
         // ── Text ──────────────────────────────────────────────────────
-        'text-primary': 'rgba(255,255,255,0.93)',
-        'text-secondary': 'rgba(255,255,255,0.55)',
-        'text-muted': 'rgba(255,255,255,0.28)',
+        'text-primary': '#211F1A',
+        'text-secondary': '#514C43',
+        'text-muted': '#777267',
       },
       backgroundImage: {
         'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',
         'hero-glow':
-          'radial-gradient(ellipse 80% 60% at 50% -10%, rgba(99,102,241,0.25) 0%, transparent 60%)',
+          'radial-gradient(ellipse 80% 60% at 50% -10%, rgba(68,56,202,0.12) 0%, transparent 60%)',
         'card-shine':
-          'linear-gradient(135deg, rgba(255,255,255,0.04) 0%, transparent 60%)',
+          'linear-gradient(135deg, rgba(255,255,255,0.35) 0%, transparent 60%)',
         'cyan-indigo':
-          'linear-gradient(135deg, #22D3EE 0%, #6366F1 100%)',
+          'linear-gradient(135deg, #087E8B 0%, #4438CA 100%)',
         'indigo-violet':
-          'linear-gradient(135deg, #6366F1 0%, #8B5CF6 100%)',
+          'linear-gradient(135deg, #4438CA 0%, #6941C6 100%)',
       },
       boxShadow: {
-        'glow-cyan': '0 0 40px rgba(34,211,238,0.18)',
-        'glow-indigo': '0 0 40px rgba(99,102,241,0.22)',
-        'glow-sm': '0 0 16px rgba(99,102,241,0.20)',
-        card: '0 1px 3px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.06)',
-        'card-hover': '0 8px 32px rgba(0,0,0,0.6), 0 0 0 1px rgba(99,102,241,0.30)',
+        'glow-cyan': '4px 4px 0 #26231E',
+        'glow-indigo': '4px 4px 0 #26231E',
+        'glow-sm': '3px 3px 0 #26231E',
+        card: '4px 4px 0 #26231E',
+        'card-hover': '6px 6px 0 #26231E',
+      },
+      borderWidth: {
+        DEFAULT: '2px',
+      },
+      borderRadius: {
+        sm: '2px',
+        DEFAULT: '3px',
+        md: '4px',
+        lg: '5px',
+        xl: '6px',
+        '2xl': '7px',
+        '3xl': '8px',
       },
       animation: {
         'fade-up': 'fadeUp 0.5s ease-out both',

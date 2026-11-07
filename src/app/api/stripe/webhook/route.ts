@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
 import { createAdminClient } from '@/lib/supabase';
 import type { UserTier } from '@/types';
 
@@ -10,6 +11,7 @@ import type { UserTier } from '@/types';
  * tier — the desktop client and all Edge Functions only READ the tier.
  *
  * Stripe events handled:
+ *   checkout.session.completed       → link the Checkout customer to a user
  *   customer.subscription.created   → promote tier based on price ID
  *   customer.subscription.updated   → re-evaluate tier (upgrade / downgrade)
  *   customer.subscription.deleted   → demote to FREE
@@ -18,7 +20,8 @@ import type { UserTier } from '@/types';
  * Setup:
  *   1. In Stripe Dashboard → Webhooks → Add endpoint
  *      URL: https://pulsescribe.app/api/stripe/webhook
- *      Events: customer.subscription.*  +  invoice.payment_failed
+ *      Events: checkout.session.completed, customer.subscription.*,
+ *              invoice.payment_failed
  *   2. Copy the signing secret → STRIPE_WEBHOOK_SECRET env var
  *   3. Map your Price IDs below in STRIPE_PRICE_TIER_MAP
  *
@@ -28,13 +31,19 @@ import type { UserTier } from '@/types';
  */
 
 // ── Price ID → Tier mapping ─────────────────────────────────────────────────
-// Replace these with your actual Stripe Price IDs from the Dashboard.
-const STRIPE_PRICE_TIER_MAP: Record<string, UserTier> = {
-  [process.env.STRIPE_PRICE_ID_PLUS_MONTHLY ?? 'price_plus_monthly']: 'PLUS',
-  [process.env.STRIPE_PRICE_ID_PLUS_YEARLY ?? 'price_plus_yearly']: 'PLUS',
-  [process.env.STRIPE_PRICE_ID_PRO_MONTHLY ?? 'price_pro_monthly']: 'PRO',
-  [process.env.STRIPE_PRICE_ID_PRO_YEARLY ?? 'price_pro_yearly']: 'PRO',
-};
+const STRIPE_PRICE_TIER_MAP = new Map<string, UserTier>();
+if (process.env.STRIPE_PRICE_ID_PLUS_MONTHLY) {
+  STRIPE_PRICE_TIER_MAP.set(process.env.STRIPE_PRICE_ID_PLUS_MONTHLY, 'PLUS');
+}
+if (process.env.STRIPE_PRICE_ID_PLUS_YEARLY) {
+  STRIPE_PRICE_TIER_MAP.set(process.env.STRIPE_PRICE_ID_PLUS_YEARLY, 'PLUS');
+}
+if (process.env.STRIPE_PRICE_ID_PRO_MONTHLY) {
+  STRIPE_PRICE_TIER_MAP.set(process.env.STRIPE_PRICE_ID_PRO_MONTHLY, 'PRO');
+}
+if (process.env.STRIPE_PRICE_ID_PRO_YEARLY) {
+  STRIPE_PRICE_TIER_MAP.set(process.env.STRIPE_PRICE_ID_PRO_YEARLY, 'PRO');
+}
 
 const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET ?? '';
 
@@ -57,11 +66,18 @@ interface StripeInvoice {
   status: string;
 }
 
+interface StripeCheckoutSession {
+  client_reference_id: string | null;
+  customer: string | { id: string } | null;
+  customer_details?: { email?: string | null } | null;
+  customer_email?: string | null;
+}
+
 interface StripeEvent {
   id: string;
   type: string;
   data: {
-    object: StripeSubscription | StripeInvoice;
+    object: StripeCheckoutSession | StripeSubscription | StripeInvoice;
   };
 }
 
@@ -124,12 +140,14 @@ async function verifyStripeSignature(
 }
 
 // ── Resolve tier from a subscription's price IDs ────────────────────────────
-function resolveTierFromSubscription(subscription: StripeSubscription): UserTier {
+function resolveTierFromSubscription(subscription: StripeSubscription): UserTier | null {
   for (const item of subscription.items.data) {
-    const tier = STRIPE_PRICE_TIER_MAP[item.price.id];
-    if (tier) return tier;
+    const tier = STRIPE_PRICE_TIER_MAP.get(item.price.id);
+    if (tier) {
+      return tier;
+    }
   }
-  return 'FREE';
+  return null;
 }
 
 // ── Resolve Supabase user ID from a Stripe customer ID ──────────────────────
@@ -145,6 +163,79 @@ async function resolveUserIdFromCustomer(customerId: string): Promise<string | n
     .single<{ id: string }>();
 
   return data?.id ?? null;
+}
+
+async function resolveUserIdFromCheckout(
+  session: StripeCheckoutSession
+): Promise<string | null> {
+  const admin = createAdminClient();
+
+  if (session.client_reference_id) {
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        session.client_reference_id
+      );
+    if (!isUuid) {
+      return null;
+    }
+
+    const { data, error } = await admin
+      .from('profiles')
+      .select('id')
+      .eq('id', session.client_reference_id)
+      .maybeSingle<{ id: string }>();
+
+    if (error) {
+      throw new Error(`Failed to find checkout user: ${error.message}`);
+    }
+    return data?.id ?? null;
+  }
+
+  const email = (session.customer_details?.email ?? session.customer_email)?.trim().toLowerCase();
+  if (!email) {
+    return null;
+  }
+
+  const { data, error } = await admin
+    .from('profiles')
+    .select('id')
+    .eq('email', email)
+    .maybeSingle<{ id: string }>();
+
+  if (error) {
+    throw new Error(`Failed to find checkout user by email: ${error.message}`);
+  }
+  return data?.id ?? null;
+}
+
+async function linkStripeCustomer(userId: string, customerId: string): Promise<void> {
+  const admin = createAdminClient();
+  const { data: profile, error: lookupError } = await admin
+    .from('profiles')
+    .select('id, stripe_customer_id')
+    .eq('id', userId)
+    .maybeSingle<{ id: string; stripe_customer_id: string | null }>();
+
+  if (lookupError) {
+    throw new Error(`Failed to read Stripe customer link: ${lookupError.message}`);
+  }
+  if (!profile) {
+    throw new Error(`Checkout user ${userId} does not have a profile.`);
+  }
+  if (profile.stripe_customer_id === customerId) {
+    return;
+  }
+
+  const { error: updateError } = await admin
+    .from('profiles')
+    .update({ stripe_customer_id: customerId, updated_at: new Date().toISOString() })
+    .eq('id', userId);
+
+  if (updateError) {
+    throw new Error(`Failed to link Stripe customer to user ${userId}: ${updateError.message}`);
+  }
+
+  console.log(`[stripe-webhook] Linked Stripe customer to user ${userId}`);
 }
 
 // ── Update the user's tier in Supabase ──────────────────────────────────────
@@ -192,11 +283,36 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   // 4. Route the event
   try {
     switch (event.type) {
+      case 'checkout.session.completed': {
+        const session = event.data.object as StripeCheckoutSession;
+        const customerId =
+          typeof session.customer === 'string' ? session.customer : session.customer?.id;
+        const userId = await resolveUserIdFromCheckout(session);
+
+        if (!customerId) {
+          throw new Error(`Checkout session ${event.id} has no Stripe customer ID.`);
+        }
+        if (!userId) {
+          throw new Error(
+            `Checkout session ${event.id} could not be matched to a PulseScribe profile.`
+          );
+        }
+
+        await linkStripeCustomer(userId, customerId);
+        break;
+      }
+
       case 'customer.subscription.created':
       case 'customer.subscription.updated': {
         const subscription = event.data.object as StripeSubscription;
         const customerId = subscription.customer;
         const tier = resolveTierFromSubscription(subscription);
+        if (!tier) {
+          throw new Error(
+            `No configured PulseScribe tier matches subscription ${subscription.id}. ` +
+              'Set the four STRIPE_PRICE_ID_* environment variables to actual Stripe Price IDs.'
+          );
+        }
 
         // Only promote/maintain tier if the subscription is active or trialing.
         // A 'past_due' subscription keeps its tier during a grace period.
@@ -208,11 +324,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
         const userId = await resolveUserIdFromCustomer(customerId);
         if (!userId) {
-          console.warn(
-            `[stripe-webhook] No user found for Stripe customer ${customerId} — ` +
-              `ensure stripe_customer_id is set in profiles on checkout completion`
+          throw new Error(
+            `No PulseScribe profile is linked to Stripe customer ${customerId}; ` +
+              'Stripe will retry this event.'
           );
-          break;
         }
 
         await updateUserTier(userId, resolvedTier);
