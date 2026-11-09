@@ -9,7 +9,11 @@
       "maxDuration": 15,
       "memory": 256
     },
-    "src/app/api/stripe/webhook/route.ts": {
+    "src/app/api/razorpay/webhook/route.ts": {
+      "maxDuration": 15,
+      "memory": 256
+    },
+    "src/app/api/razorpay/subscriptions/route.ts": {
       "maxDuration": 10,
       "memory": 256
     },

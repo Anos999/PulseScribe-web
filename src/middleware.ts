@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from 'next/server';
  *  1. Block obviously malicious/automated requests to API routes
  *  2. Add security headers that can't be set per-route (e.g. HSTS)
  *  3. Enforce HTTPS in production
- *  4. Reject Stripe webhook requests missing the signature header early
+ *  4. Reject Razorpay webhook requests missing the signature header early
  *     (before the route handler spends time parsing the body)
  */
 export function middleware(request: NextRequest): NextResponse {
@@ -26,24 +26,22 @@ export function middleware(request: NextRequest): NextResponse {
   // ── API route guards ─────────────────────────────────────────────────────
   if (pathname.startsWith('/api/')) {
     // Reject requests with no User-Agent (likely automated scanners)
-    // Exception: Stripe webhooks use a Stripe-specific UA
+    // Webhook providers may not send a browser User-Agent.
     const ua = request.headers.get('user-agent') ?? '';
-    const isStripeWebhook = pathname.startsWith('/api/stripe/');
-    const isStripeAgent = ua.toLowerCase().includes('stripe');
+    const isRazorpayWebhook = pathname === '/api/razorpay/webhook';
 
-    if (!ua && !isStripeWebhook) {
+    if (!ua && !isRazorpayWebhook) {
       return new NextResponse(JSON.stringify({ error: 'Forbidden.' }), {
         status: 403,
         headers: { 'Content-Type': 'application/json' },
       });
     }
 
-    // Stripe webhook: reject early if missing the signature header
-    if (isStripeWebhook && request.method === 'POST') {
-      const hasStripeSignature = request.headers.has('stripe-signature');
-      if (!hasStripeSignature && !isStripeAgent) {
+    // Razorpay webhook: reject early if missing the signature header
+    if (isRazorpayWebhook && request.method === 'POST') {
+      if (!request.headers.has('x-razorpay-signature')) {
         return new NextResponse(
-          JSON.stringify({ error: 'Missing Stripe-Signature header.' }),
+          JSON.stringify({ error: 'Missing X-Razorpay-Signature header.' }),
           { status: 400, headers: { 'Content-Type': 'application/json' } }
         );
       }
