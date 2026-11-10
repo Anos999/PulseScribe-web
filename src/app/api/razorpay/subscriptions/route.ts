@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { createAdminClient, verifyJwtAndGetProfile } from '@/lib/supabase';
@@ -167,65 +168,131 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const response = await fetch('https://api.razorpay.com/v1/subscriptions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        plan_id: planId,
-        total_count: SUBSCRIPTION_CYCLES,
-        quantity: 1,
-        customer_notify: true,
-        notes: {
-          pulsescribe_user_id: profile.id,
-          pulsescribe_tier: tier,
-        },
-      }),
-      cache: 'no-store',
-    });
-
-    if (!response.ok) {
-      const errorBody = (await response.json().catch(() => null)) as
-        | { error?: { code?: string } }
-        | null;
-      console.error('[razorpay] Subscription creation failed:', {
-        status: response.status,
-        code: errorBody?.error?.code ?? 'UNKNOWN',
-      });
-      return jsonResponse({ error: 'Razorpay could not create the test subscription.' }, 502);
+    const lockToken = randomUUID();
+    const { data: lockClaimed, error: lockError } = await admin.rpc(
+      'claim_razorpay_checkout_lock',
+      {
+        p_user_id: profile.id,
+        p_tier: tier,
+        p_lock_token: lockToken,
+      }
+    );
+    if (lockError) {
+      throw new Error(`Failed to reserve checkout for this account: ${lockError.message}`);
     }
-
-    const subscription = (await response.json()) as RazorpaySubscriptionResponse;
-    if (
-      !subscription.id ||
-      subscription.plan_id !== planId ||
-      !isRazorpayCheckoutUrl(subscription.short_url)
-    ) {
-      console.error('[razorpay] Subscription response was missing expected checkout details.');
-      return jsonResponse({ error: 'Razorpay returned an invalid checkout response.' }, 502);
-    }
-
-    const { error: saveError } = await admin
-      .from('razorpay_subscriptions')
-      .upsert(
-        {
-          user_id: profile.id,
-          provider_subscription_id: subscription.id,
-          tier,
-          status: subscription.status,
-          checkout_url: subscription.short_url,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'provider_subscription_id', ignoreDuplicates: true }
+    if (lockClaimed !== true) {
+      return jsonResponse(
+        { error: 'A checkout is already being created for your account. Please try again shortly.' },
+        409
       );
-
-    if (saveError) {
-      throw new Error(`Failed to save subscription mapping: ${saveError.message}`);
     }
 
-    return jsonResponse({ checkoutUrl: subscription.short_url }, 201);
+    let releaseLockOnExit = true;
+    try {
+      const { data: latestSubscription, error: latestError } = await admin
+        .from('razorpay_subscriptions')
+        .select('tier, status, checkout_url')
+        .eq('user_id', profile.id)
+        .in('status', ACTIVE_OR_PENDING_STATUSES)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle<{ tier: UserTier; status: string; checkout_url: string | null }>();
+
+      if (latestError) {
+        throw new Error(`Failed to recheck existing subscriptions: ${latestError.message}`);
+      }
+      if (latestSubscription?.status === 'active') {
+        return jsonResponse({ error: 'Your account already has an active subscription.' }, 409);
+      }
+      if (latestSubscription) {
+        if (latestSubscription.tier !== tier) {
+          return jsonResponse(
+            { error: 'Finish or cancel your existing subscription before choosing another plan.' },
+            409
+          );
+        }
+        if (isRazorpayCheckoutUrl(latestSubscription.checkout_url)) {
+          return jsonResponse({ checkoutUrl: latestSubscription.checkout_url }, 200);
+        }
+        return jsonResponse(
+          { error: 'This subscription is awaiting activation. Please try again shortly.' },
+          409
+        );
+      }
+
+      releaseLockOnExit = false;
+      const response = await fetch('https://api.razorpay.com/v1/subscriptions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          plan_id: planId,
+          total_count: SUBSCRIPTION_CYCLES,
+          quantity: 1,
+          customer_notify: true,
+          notes: {
+            pulsescribe_user_id: profile.id,
+            pulsescribe_tier: tier,
+          },
+        }),
+        cache: 'no-store',
+      });
+
+      if (!response.ok) {
+        releaseLockOnExit = response.status < 500;
+        const errorBody = (await response.json().catch(() => null)) as
+          | { error?: { code?: string } }
+          | null;
+        console.error('[razorpay] Subscription creation failed:', {
+          status: response.status,
+          code: errorBody?.error?.code ?? 'UNKNOWN',
+        });
+        return jsonResponse({ error: 'Razorpay could not create the test subscription.' }, 502);
+      }
+
+      const subscription = (await response.json()) as RazorpaySubscriptionResponse;
+      if (
+        !subscription.id ||
+        subscription.plan_id !== planId ||
+        !isRazorpayCheckoutUrl(subscription.short_url)
+      ) {
+        console.error('[razorpay] Subscription response was missing expected checkout details.');
+        return jsonResponse({ error: 'Razorpay returned an invalid checkout response.' }, 502);
+      }
+
+      const { error: saveError } = await admin
+        .from('razorpay_subscriptions')
+        .upsert(
+          {
+            user_id: profile.id,
+            provider_subscription_id: subscription.id,
+            tier,
+            status: subscription.status,
+            checkout_url: subscription.short_url,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'provider_subscription_id', ignoreDuplicates: true }
+        );
+
+      if (saveError) {
+        throw new Error(`Failed to save subscription mapping: ${saveError.message}`);
+      }
+
+      releaseLockOnExit = true;
+      return jsonResponse({ checkoutUrl: subscription.short_url }, 201);
+    } finally {
+      if (releaseLockOnExit) {
+        const { error: releaseError } = await admin.rpc('release_razorpay_checkout_lock', {
+          p_user_id: profile.id,
+          p_lock_token: lockToken,
+        });
+        if (releaseError) {
+          console.error('[razorpay] Failed to release checkout lock:', releaseError);
+        }
+      }
+    }
   } catch (error) {
     console.error('[razorpay] Subscription request failed:', error);
     return jsonResponse({ error: 'Could not start the test subscription.' }, 500);

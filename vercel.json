@@ -17,6 +17,10 @@
       "maxDuration": 10,
       "memory": 256
     },
+    "src/app/api/razorpay/subscriptions/manage/route.ts": {
+      "maxDuration": 15,
+      "memory": 256
+    },
     "src/app/api/download/route.ts": {
       "maxDuration": 5,
       "memory": 128
@@ -56,13 +60,6 @@
       "source": "/github",
       "destination": "https://github.com/Anos999/PulseScribe-releases",
       "permanent": false
-    }
-  ],
-
-  "rewrites": [
-    {
-      "source": "/sitemap.xml",
-      "destination": "/api/sitemap"
     }
   ]
 }
