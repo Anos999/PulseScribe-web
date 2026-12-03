@@ -47,14 +47,14 @@ function createSubscriptionAdmin() {
   };
 }
 
-function checkoutRequest(): NextRequest {
+function checkoutRequest(tier: 'PLUS' | 'PRO' = 'PLUS'): NextRequest {
   return new NextRequest('https://pulsescribe.app/api/razorpay/subscriptions', {
     method: 'POST',
     headers: {
       Authorization: 'Bearer test-token',
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ tier: 'PLUS' }),
+    body: JSON.stringify({ tier }),
   });
 }
 
@@ -77,7 +77,7 @@ describe('Razorpay subscription checkout', () => {
           id: 'plan_plus_test',
           period: 'monthly',
           interval: 1,
-          item: { amount: 1000, currency: 'USD' },
+          item: { amount: 79_900, currency: 'INR' },
         });
       }
 
@@ -105,6 +105,57 @@ describe('Razorpay subscription checkout', () => {
       .toBe(1);
     expect(admin.client.rpc.mock.calls.filter(([name]) => name === 'claim_razorpay_checkout_lock'))
       .toHaveLength(2);
+  });
+
+  it.each([
+    { tier: 'PLUS' as const, planId: 'plan_plus_test', amount: 79_900 },
+    { tier: 'PRO' as const, planId: 'plan_pro_test', amount: 199_900 },
+  ])('accepts the configured INR amount for $tier', async ({ tier, planId, amount }) => {
+    const admin = createSubscriptionAdmin();
+    mocks.createAdminClient.mockReturnValue(admin.client);
+    const providerFetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/v1/plans/')) {
+        return Response.json({
+          id: planId,
+          period: 'monthly',
+          interval: 1,
+          item: { amount, currency: 'INR' },
+        });
+      }
+
+      return Response.json(
+        {
+          id: 'sub_test_123',
+          plan_id: planId,
+          status: 'created',
+          short_url: 'https://rzp.io/i/test-checkout',
+        },
+        { status: 201 }
+      );
+    });
+    vi.stubGlobal('fetch', providerFetch);
+
+    const response = await createSubscription(checkoutRequest(tier));
+
+    expect(response.status).toBe(201);
+  });
+
+  it('rejects a plan whose currency or amount differs from the INR price', async () => {
+    const admin = createSubscriptionAdmin();
+    mocks.createAdminClient.mockReturnValue(admin.client);
+    const providerFetch = vi.fn(async () => Response.json({
+      id: 'plan_plus_test',
+      period: 'monthly',
+      interval: 1,
+      item: { amount: 79_900, currency: 'USD' },
+    }));
+    vi.stubGlobal('fetch', providerFetch);
+
+    const response = await createSubscription(checkoutRequest('PLUS'));
+
+    expect(response.status).toBe(503);
+    expect(providerFetch).toHaveBeenCalledTimes(1);
+    expect(admin.client.rpc).not.toHaveBeenCalled();
   });
 });
 

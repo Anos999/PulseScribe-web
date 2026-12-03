@@ -28,7 +28,7 @@ const TIERS: PricingTier[] = [
   {
     id: 'PLUS',
     name: 'Plus',
-    price: 10,
+    price: 799,
     priceSuffix: 'per month',
     tagline: 'The Solo Professional.',
     ctaLabel: 'Start Plus',
@@ -48,7 +48,7 @@ const TIERS: PricingTier[] = [
   {
     id: 'PRO',
     name: 'Pro',
-    price: 25,
+    price: 1999,
     priceSuffix: 'per month',
     tagline: 'For Corporate Leaders.',
     badge: 'Best Value',
@@ -152,7 +152,7 @@ function PricingCard({ tier }: { tier: PricingTier }) {
             isHighlighted ? 'text-white' : 'text-white/90'
           }`}
         >
-          ${tier.price}
+          ₹{tier.price.toLocaleString('en-IN')}
         </span>
         {tier.price > 0 && (
           <span className="mb-2 text-[13px] text-white/35">/{tier.priceSuffix}</span>

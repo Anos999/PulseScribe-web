@@ -52,8 +52,8 @@ function getPlanId(tier: UserTier): string | null {
   return planId?.startsWith('plan_') ? planId : null;
 }
 
-function getExpectedPlanAmount(tier: UserTier): number {
-  return tier === 'PLUS' ? 1000 : 2500;
+function getExpectedPlanAmountInPaise(tier: UserTier): number {
+  return tier === 'PLUS' ? 79_900 : 199_900;
 }
 
 function isRazorpayCheckoutUrl(value: string | null | undefined): value is string {
@@ -158,10 +158,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       plan.id !== planId ||
       plan.period !== 'monthly' ||
       plan.interval !== 1 ||
-      plan.item?.currency !== 'USD' ||
-      plan.item?.amount !== getExpectedPlanAmount(tier)
+      plan.item?.currency !== 'INR' ||
+      plan.item?.amount !== getExpectedPlanAmountInPaise(tier)
     ) {
-      console.error(`[razorpay] Test plan does not match the advertised ${tier} monthly USD price.`);
+      console.error(`[razorpay] Test plan does not match the advertised ${tier} monthly INR price.`);
       return jsonResponse(
         { error: 'The configured test plan does not match the advertised monthly price.' },
         503
