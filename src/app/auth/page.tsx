@@ -9,6 +9,7 @@ type AuthView = 'signin' | 'magic_link_sent' | 'handoff';
 type AuthMethod = 'magic_link' | 'google' | null;
 
 const PROTOCOL_SCHEME = 'scribeglide';
+const CODE_CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 export default function AuthPage() {
   const [view, setView] = useState<AuthView>('signin');
@@ -16,76 +17,117 @@ export default function AuthPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [activeMethod, setActiveMethod] = useState<AuthMethod>(null);
-  const [handoffCountdown, setHandoffCountdown] = useState(5);
-  const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [handoffCode, setHandoffCode] = useState<string | null>(null);
+  const handoffStartedRef = useRef(false);
   const supabase = createBrowserClient();
 
-  /**
-   * Core auth state listener.
-   * Once Supabase establishes a session (either from Magic Link callback or
-   * Google OAuth redirect), extract the refresh_token and redirect the browser
-   * to the scribeglide:// deep-link. The Electron main process intercepts this
-   * URL, exchanges the tokens, and broadcasts the auth session to the renderer.
-   */
   useEffect(() => {
+    const codeChallenge = new URLSearchParams(window.location.search).get('code_challenge');
+    if (!codeChallenge || !CODE_CHALLENGE_PATTERN.test(codeChallenge)) {
+      setErrorMessage('Start sign-in from PulseScribe Desktop to securely link your account.');
+      return;
+    }
+
+    async function initiateDesktopHandoff(session: Session) {
+      if (handoffStartedRef.current) return;
+      handoffStartedRef.current = true;
+      setView('handoff');
+
+      try {
+        const response = await fetch('/api/auth/desktop-handoff', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${session.access_token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            codeChallenge,
+            refreshToken: session.refresh_token,
+          }),
+          cache: 'no-store',
+        });
+
+        if (!response.ok) {
+          throw new Error('Secure desktop sign-in failed. Please try signing in again.');
+        }
+
+        const payload: {
+          code?: unknown;
+          accessToken?: unknown;
+          refreshToken?: unknown;
+        } = await response.json();
+        if (
+          typeof payload.code !== 'string' ||
+          !/^[A-Za-z0-9_-]{43}$/.test(payload.code) ||
+          typeof payload.accessToken !== 'string' ||
+          typeof payload.refreshToken !== 'string'
+        ) {
+          throw new Error('The server returned an invalid desktop sign-in code.');
+        }
+
+        const { error: sessionError } = await supabase.auth.setSession({
+          access_token: payload.accessToken,
+          refresh_token: payload.refreshToken,
+        });
+        if (sessionError) {
+          throw new Error('The refreshed sign-in session could not be saved.');
+        }
+
+        setHandoffCode(payload.code);
+        const deepLink = new URL(`${PROTOCOL_SCHEME}://auth`);
+        deepLink.searchParams.set('code', payload.code);
+        window.location.href = deepLink.toString();
+      } catch (error) {
+        handoffStartedRef.current = false;
+        setView('signin');
+        setErrorMessage(
+          error instanceof Error ? error.message : 'Secure desktop sign-in could not be completed.'
+        );
+      }
+    }
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (_event, session: Session | null) => {
         if (session?.refresh_token) {
-          initiateDesktopHandoff(session);
+          void initiateDesktopHandoff(session);
         }
       }
     );
 
-    // Also check if there's already an active session (e.g. user already
-    // authenticated in this browser tab from a previous visit)
     void supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.refresh_token) {
-        initiateDesktopHandoff(session);
+        void initiateDesktopHandoff(session);
       }
     });
 
     return () => {
       subscription.unsubscribe();
     };
+    // Supabase's listener and getSession share this one-time handoff closure.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function initiateDesktopHandoff(session: Session) {
-    setView('handoff');
-
-    // Build the deep-link URL with both tokens for the Electron main process
-    const deepLink =
-      `${PROTOCOL_SCHEME}://auth` +
-      `?refresh_token=${encodeURIComponent(session.refresh_token ?? '')}` +
-      `&access_token=${encodeURIComponent(session.access_token)}`;
-
-    // Immediate redirect attempt
-    window.location.href = deepLink;
-
-    // Countdown fallback: if the deep-link doesn't open the app within 5s,
-    // re-attempt the redirect (handles cases where the user dismissed the
-    // "open in app" prompt on first try)
-    countdownRef.current = setInterval(() => {
-      setHandoffCountdown((prev) => {
-        if (prev <= 1) {
-          if (countdownRef.current) clearInterval(countdownRef.current);
-          window.location.href = deepLink;
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+  function getDesktopCodeChallenge(): string | null {
+    const codeChallenge = new URLSearchParams(window.location.search).get('code_challenge');
+    return codeChallenge && CODE_CHALLENGE_PATTERN.test(codeChallenge) ? codeChallenge : null;
   }
 
-  useEffect(() => {
-    return () => {
-      if (countdownRef.current) clearInterval(countdownRef.current);
-    };
-  }, []);
+  function getAuthRedirectUri(): string {
+    const redirect = new URL('/auth', window.location.origin);
+    const codeChallenge = getDesktopCodeChallenge();
+    if (codeChallenge && CODE_CHALLENGE_PATTERN.test(codeChallenge)) {
+      redirect.searchParams.set('code_challenge', codeChallenge);
+    }
+    return redirect.toString();
+  }
 
   async function handleMagicLink(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!email.trim()) return;
+    if (!getDesktopCodeChallenge()) {
+      setErrorMessage('Start sign-in from PulseScribe Desktop to securely link your account.');
+      return;
+    }
 
     setIsSubmitting(true);
     setActiveMethod('magic_link');
@@ -94,10 +136,7 @@ export default function AuthPage() {
     const { error } = await supabase.auth.signInWithOtp({
       email: email.trim().toLowerCase(),
       options: {
-        // Redirect back to this same /auth page after the user clicks the
-        // magic link — the onAuthStateChange listener above will then fire
-        // and extract the session for the desktop handoff
-        emailRedirectTo: `${window.location.origin}/auth`,
+        emailRedirectTo: getAuthRedirectUri(),
         shouldCreateUser: true,
       },
     });
@@ -114,6 +153,12 @@ export default function AuthPage() {
   }
 
   async function handleGoogleOAuth() {
+    const redirectTo = getAuthRedirectUri();
+    if (!getDesktopCodeChallenge()) {
+      setErrorMessage('Start sign-in from PulseScribe Desktop to securely link your account.');
+      return;
+    }
+
     setIsSubmitting(true);
     setActiveMethod('google');
     setErrorMessage(null);
@@ -121,7 +166,7 @@ export default function AuthPage() {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/auth`,
+        redirectTo,
         queryParams: {
           access_type: 'offline',
           prompt: 'consent',
@@ -190,23 +235,17 @@ export default function AuthPage() {
             </div>
             <div className="space-y-1.5 font-mono text-[11px]">
               <LogLine text="✓ Supabase OAuth session established" color="text-success" delay={0} />
-              <LogLine text="✓ Refresh token extracted" color="text-success" delay={300} />
-              <LogLine text="✓ Access token validated" color="text-success" delay={600} />
+              <LogLine text="✓ One-time handoff code created" color="text-success" delay={300} />
+              <LogLine text="✓ PKCE proof bound to this desktop session" color="text-success" delay={600} />
               <LogLine text="→ Dispatching to scribeglide:// protocol" color="text-cyan-300" delay={900} />
               <LogLine text="⟳ Waiting for desktop client..." color="text-white/40" delay={1200} />
             </div>
           </div>
 
           <p className="text-[12px] text-white/35">
-            If PulseScribe doesn&apos;t open automatically,{' '}
-            <button
-              type="button"
-              onClick={() => setView('signin')}
-              className="text-indigo-400 underline transition hover:text-indigo-300"
-            >
-              retry sign in
-            </button>
-            {handoffCountdown > 0 && ` · Retrying in ${handoffCountdown}s`}
+            {handoffCode
+              ? 'If PulseScribe Desktop did not open, return to the app and start sign-in again.'
+              : 'Creating a secure, short-lived sign-in code…'}
           </p>
         </div>
       </AuthShell>
