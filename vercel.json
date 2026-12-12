@@ -6,24 +6,19 @@
 
   "functions": {
     "src/app/api/webhook/slack/route.ts": {
-      "maxDuration": 15,
-      "memory": 256
+      "maxDuration": 15
     },
     "src/app/api/razorpay/webhook/route.ts": {
-      "maxDuration": 15,
-      "memory": 256
+      "maxDuration": 15
     },
     "src/app/api/razorpay/subscriptions/route.ts": {
-      "maxDuration": 10,
-      "memory": 256
+      "maxDuration": 10
     },
     "src/app/api/razorpay/subscriptions/manage/route.ts": {
-      "maxDuration": 15,
-      "memory": 256
+      "maxDuration": 15
     },
     "src/app/api/download/route.ts": {
-      "maxDuration": 5,
-      "memory": 128
+      "maxDuration": 5
     }
   },
 
